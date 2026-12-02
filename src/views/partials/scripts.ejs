@@ -22,10 +22,34 @@
 
   toggleBtn?.addEventListener('click', () => {
     if (!sidebar) return;
-    sidebar.classList.toggle('hidden');
-    document.body.classList.toggle('sidebar-hidden', sidebar.classList.contains('hidden'));
+    if (window.matchMedia('(max-width: 991.98px)').matches) {
+      const abrir = sidebar.classList.contains('hidden');
+      sidebar.classList.toggle('hidden', !abrir);
+      document.body.classList.toggle('sidebar-hidden', !abrir);
+      document.body.classList.toggle('sidebar-open', abrir);
+    } else {
+      sidebar.classList.toggle('hidden');
+      document.body.classList.toggle('sidebar-hidden', sidebar.classList.contains('hidden'));
+    }
     atualizarEstadoBotaoSidebar();
   });
+
+  const aplicarEstadoInicialSidebar = () => {
+    if (!sidebar) return;
+    if (window.matchMedia('(max-width: 991.98px)').matches) {
+      sidebar.classList.add('hidden');
+      document.body.classList.add('sidebar-hidden');
+      document.body.classList.remove('sidebar-open');
+    } else {
+      const iniciarOculta = document.body.classList.contains('sidebar-hidden');
+      sidebar.classList.toggle('hidden', iniciarOculta);
+      document.body.classList.remove('sidebar-open');
+    }
+    atualizarEstadoBotaoSidebar();
+  };
+
+  window.addEventListener('resize', aplicarEstadoInicialSidebar);
+  aplicarEstadoInicialSidebar();
 
   function atualizarPosicaoSidebar() {
     if (!sidebar) return;

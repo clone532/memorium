@@ -340,22 +340,86 @@ async function enviarMensagem(entrega: MensagemFila) {
         throw new Error("EMAIL_USER não está configurado.");
     }
 
+    const escapeHtml = (value: string) => value
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+
     const attachments = await Promise.all(entrega.anexos.map(async (anexo) => {
         const filename = path.basename(anexo.caminho_privado);
         const filePath = path.resolve(privateMessageDirectory, filename);
         await fs.access(filePath);
+        const previewableInline = anexo.tipo_mime.startsWith("image/");
+        const previewableDocument = anexo.tipo_mime === "application/pdf";
         return {
             filename: anexo.nome_original,
             path: filePath,
-            contentType: anexo.tipo_mime
+            contentType: anexo.tipo_mime,
+            ...(previewableInline || previewableDocument
+                ? {
+                    cid: `arquivo-${entrega.anexos.indexOf(anexo)}@memorium`,
+                    contentDisposition: "inline"
+                }
+                : {})
         };
     }));
+
+    const previews: string[] = [];
+    for (let index = 0; index < entrega.anexos.length; index++) {
+        const anexo = entrega.anexos[index];
+        const filename = escapeHtml(anexo.nome_original);
+        const cid = `arquivo-${index}@memorium`;
+
+        if (anexo.tipo_mime.startsWith("image/")) {
+            previews.push(`
+                <div style="margin:16px 0;">
+                    <div style="font-weight:bold;margin-bottom:6px;">${filename}</div>
+                    <img src="cid:${cid}" alt="${filename}" style="max-width:100%;height:auto;border-radius:6px;">
+                </div>
+            `);
+        } else if (anexo.tipo_mime === "application/pdf") {
+            previews.push(`
+                <div style="margin:16px 0;">
+                    <div style="font-weight:bold;margin-bottom:6px;">${filename}</div>
+                    <iframe src="cid:${cid}" title="${filename}" style="width:100%;height:480px;border:1px solid #ddd;"></iframe>
+                </div>
+            `);
+        } else if (anexo.tipo_mime === "text/plain" || anexo.tipo_mime === "text/csv") {
+            const filePath = path.resolve(privateMessageDirectory, path.basename(anexo.caminho_privado));
+            const content = await fs.readFile(filePath, "utf8");
+            const previewText = content.length > 5000
+                ? `${content.slice(0, 5000)}\n\n[Prévia limitada aos primeiros 5000 caracteres.]`
+                : content;
+            previews.push(`
+                <div style="margin:16px 0;">
+                    <div style="font-weight:bold;margin-bottom:6px;">${filename}</div>
+                    <pre style="max-height:320px;overflow:auto;padding:12px;background:#f5f5f5;border:1px solid #ddd;white-space:pre-wrap;">${escapeHtml(previewText)}</pre>
+                </div>
+            `);
+        }
+    }
+
+    const attachmentNames = entrega.anexos
+        .map((anexo) => `<li>${escapeHtml(anexo.nome_original)}</li>`)
+        .join("");
+    const html = `
+        <div style="font-family:Arial,sans-serif;color:#222;">
+            ${entrega.conteudo ? `<div style="white-space:pre-wrap;">${escapeHtml(entrega.conteudo)}</div>` : ""}
+            ${previews.length ? `<div style="margin-top:20px;">${previews.join("")}</div>` : ""}
+            ${entrega.anexos.length
+                ? `<div style="margin-top:20px;"><strong>Arquivos anexados</strong><ul>${attachmentNames}</ul></div>`
+                : ""}
+        </div>
+    `;
 
     await transporter.sendMail({
         from: process.env.EMAIL_USER,
         to: entrega.email,
         subject: entrega.titulo,
         text: entrega.conteudo || "Esta mensagem contém arquivos anexados.",
+        html,
         attachments
     });
 }

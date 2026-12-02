@@ -77,6 +77,12 @@
                     cancele a qualquer hora.
                 </h3>
 
+        <% if (assinaturaAtiva) { %>
+            <div class="alert alert-info" role="status">
+                Você já possui uma assinatura ativa. Para assinar outro plano, aguarde o vencimento ou cancele a assinatura atual.
+            </div>
+        <% } %>
+
         <div class="card-planos">
 
             <div class="row">
@@ -102,7 +108,9 @@
 
                                 <form class="form-assinar" action="/plano/assinar/<%=plano.id%>" method="post">
                                     <input type="hidden" name="nomePlano" value="<%= plano.nome %>">
-                                    <button type="submit" class="btn btn-roxo w-100 btn-lg">Assinar um plano</button>
+                                    <button type="submit" class="btn btn-roxo w-100 btn-lg" <%= assinaturaAtiva ? 'disabled aria-disabled="true" title="Você já possui uma assinatura ativa"' : '' %>>
+                                        <%= assinaturaAtiva ? 'Você já possui um plano' : 'Assinar um plano' %>
+                                    </button>
                                 </form>
 
                             </div>

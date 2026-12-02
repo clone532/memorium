@@ -112,8 +112,8 @@ BEGIN
 	WHERE fkMensagem = NEW.fkMensagem
 	  AND id IS DISTINCT FROM NEW.id;
 
-	IF total_existente + NEW.tamanho_bytes > 15728640 THEN
-		RAISE EXCEPTION 'O conjunto de anexos da mensagem não pode exceder 15 MB.'
+	IF total_existente + NEW.tamanho_bytes > 47185920 THEN
+		RAISE EXCEPTION 'O conjunto de anexos da mensagem não pode exceder 45 MB.'
 			USING ERRCODE = '23514';
 	END IF;
 

@@ -135,6 +135,30 @@ async function migrateMessageSystem() {
             )
         `);
         await client.query(`
+            DO $$
+            DECLARE
+                constraint_name TEXT;
+            BEGIN
+                FOR constraint_name IN
+                    SELECT conname
+                    FROM pg_constraint
+                    WHERE conrelid = 'anexo_mensagem'::regclass
+                      AND contype = 'c'
+                      AND pg_get_constraintdef(oid) LIKE '%tamanho_bytes%'
+                LOOP
+                    EXECUTE format(
+                        'ALTER TABLE anexo_mensagem DROP CONSTRAINT %I',
+                        constraint_name
+                    );
+                END LOOP;
+
+                ALTER TABLE anexo_mensagem
+                    ADD CONSTRAINT anexo_mensagem_tamanho_bytes_check
+                    CHECK (tamanho_bytes > 0 AND tamanho_bytes <= 15728640);
+            END;
+            $$
+        `);
+        await client.query(`
             CREATE OR REPLACE FUNCTION validar_limite_total_anexos_mensagem()
             RETURNS TRIGGER
             LANGUAGE plpgsql
@@ -150,8 +174,8 @@ async function migrateMessageSystem() {
                 WHERE fkmensagem = NEW.fkmensagem
                   AND id IS DISTINCT FROM NEW.id;
 
-                IF total_existente + NEW.tamanho_bytes > 15728640 THEN
-                    RAISE EXCEPTION 'O conjunto de anexos da mensagem não pode exceder 15 MB.'
+                IF total_existente + NEW.tamanho_bytes > 47185920 THEN
+                    RAISE EXCEPTION 'O conjunto de anexos da mensagem não pode exceder 45 MB.'
                         USING ERRCODE = '23514';
                 END IF;
 

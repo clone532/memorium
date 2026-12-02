@@ -29,6 +29,7 @@
       justify-content: center;
       min-height: 100vh;
       min-height: 100svh;
+      min-height: 100dvh;
       margin: 0;
       padding: 24px 16px;
       background: url("/IMGS/gallery/background.png") center center / cover no-repeat, #eee5f7;
@@ -295,6 +296,14 @@
 
       .brand h1 {
         font-size: 26px;
+      }
+    }
+
+    @media (max-height: 620px) {
+      body {
+        align-items: flex-start;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
       }
     }
   </style>

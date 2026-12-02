@@ -101,15 +101,63 @@ export class Plano {
         }
     }
 
-    static async assinarPlano(usuario: Usuario, plano: Plano, assinatura: Assinatura) {
-        await connection.query(`INSERT INTO Assinatura(fkUsuario, fkPlano, dataInicio, dataFim) VALUES ($1, $2, $3, $4);`,
-            [
-                usuario.id,
-                plano.id,
-                assinatura.dataInicio,
-                assinatura.dataFim
-            ]
-        );
+    static async possuiAssinaturaAtiva(fkUsuario: number): Promise<boolean> {
+        const result = await connection.query(`
+            SELECT 1
+            FROM Assinatura
+            WHERE fkUsuario = $1
+              AND (dataFim IS NULL OR dataFim > CURRENT_TIMESTAMP)
+            LIMIT 1;
+        `, [fkUsuario]);
+
+        return result.rows.length > 0;
+    }
+
+    static async assinarPlano(fkUsuario: number, plano: Plano, assinatura: Assinatura): Promise<boolean> {
+        const client = await connection.connect();
+        try {
+            await client.query("BEGIN");
+            const usuario = await client.query(
+                `SELECT id FROM Usuario WHERE id = $1 FOR UPDATE`,
+                [fkUsuario]
+            );
+            if (usuario.rowCount === 0) {
+                throw new Error("USUARIO_NAO_ENCONTRADO");
+            }
+
+            const assinaturaAtiva = await client.query(`
+                SELECT 1
+                FROM Assinatura
+                WHERE fkUsuario = $1
+                  AND (dataFim IS NULL OR dataFim > CURRENT_TIMESTAMP)
+                LIMIT 1;
+            `, [fkUsuario]);
+            if (assinaturaAtiva.rows.length > 0) {
+                await client.query("ROLLBACK");
+                return false;
+            }
+
+            const planoExiste = await client.query(
+                `SELECT 1 FROM Plano WHERE id = $1`,
+                [plano.id]
+            );
+            if (planoExiste.rowCount === 0) {
+                throw new Error("PLANO_NAO_ENCONTRADO");
+            }
+
+            await client.query(
+                `INSERT INTO Assinatura(fkUsuario, fkPlano, dataInicio, dataFim, dias)
+                 VALUES ($1, $2, $3, $4, $5)`,
+                [fkUsuario, plano.id, assinatura.dataInicio, assinatura.dataFim, assinatura.dias]
+            );
+            await client.query("COMMIT");
+            return true;
+        } catch (error) {
+            await client.query("ROLLBACK");
+            throw error;
+        } finally {
+            client.release();
+        }
     }
 
     static async cancelarAssinatura(usuario: Usuario) {

@@ -6,38 +6,57 @@ export class PlanoController {
 
     /* ASSINAR PLANO */
     static async carregarPlanos(req: Request, res: Response) {
+        const { usuario } = req.session as any;
         const planos = await Plano.listarPlanos();
+        const assinaturaAtiva = await Plano.possuiAssinaturaAtiva(Number(usuario.id));
 
-        res.render('pages/plano/planos', {
+        return res.render('pages/plano/planos', {
             mensagem: null,
-            planos
+            planos,
+            assinaturaAtiva
         });
     }
 
     static async assinar(req: Request, res: Response) {
-        const { id } = req.params;
-        const { nomePlano } = req.body;
+        const id = Number(req.params.id);
         const { usuario } = req.session as any;
+        const planos = await Plano.listarPlanos();
+        const plano = Number.isSafeInteger(id) && id > 0
+            ? await Plano.buscarPlanoPorId(id)
+            : null;
 
-        let nomePlanoAssinado = nomePlano;
-
-        if (!nomePlanoAssinado && id) {
-            const planoSelecionado = await Plano.buscarPlanoPorId(id);
-            nomePlanoAssinado = planoSelecionado ? planoSelecionado.nomePlano : 'Plano';
+        if (!plano) {
+            return res.status(404).render('pages/plano/planos', {
+                mensagem: {
+                    tipo: 'error',
+                    valor: 'O plano selecionado não foi encontrado.',
+                    titulo: 'Plano indisponível'
+                },
+                planos,
+                assinaturaAtiva: await Plano.possuiAssinaturaAtiva(Number(usuario.id))
+            });
         }
 
-        await Plano.assinarPlano;
-        await Assinatura.calcularDataFim(new Date(req.body.dataInicio), Number(req.body.dias));
+        const dataInicio = new Date();
+        const dias = 30;
+        const assinatura = new Assinatura({
+            dataInicio,
+            dataFim: await Assinatura.calcularDataFim(dataInicio, dias),
+            dias
+        });
+        const assinada = await Plano.assinarPlano(Number(usuario.id), plano, assinatura);
+        const assinaturaAtiva = assinada || await Plano.possuiAssinaturaAtiva(Number(usuario.id));
 
-        const planos = await Plano.listarPlanos();
-
-        res.render('pages/plano/planos', {
+        return res.render('pages/plano/planos', {
             mensagem: {
-                tipo: 'success',
-                valor: `Você assinou o plano ${nomePlanoAssinado}.`,
-                titulo: 'Parabéns'
+                tipo: assinada ? 'success' : 'error',
+                valor: assinada
+                    ? `Você assinou o plano ${plano.nomePlano}.`
+                    : 'Você já possui uma assinatura ativa. Cancele-a ou aguarde o vencimento antes de assinar outro plano.',
+                titulo: assinada ? 'Parabéns' : 'Assinatura ativa'
             },
-            planos
+            planos,
+            assinaturaAtiva
         });
     }
 

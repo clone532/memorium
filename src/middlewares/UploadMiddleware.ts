@@ -7,6 +7,8 @@ import { NextFunction, Request, RequestHandler, Response } from "express";
 
 const uploadsDirectory = path.resolve(process.cwd(), "uploads");
 const privateMessageDirectory = path.resolve(process.cwd(), "private-uploads", "messages");
+const messageMaxFileSize = 15 * 1024 * 1024;
+const messageMaxTotalSize = 45 * 1024 * 1024;
 const imageMimeTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 const publicationMimeTypes = new Set([
     ...imageMimeTypes,
@@ -70,7 +72,7 @@ const messageUpload = multer({
             cb(null, randomUUID());
         }
     }),
-    limits: { fileSize: 10 * 1024 * 1024, files: 20 },
+    limits: { fileSize: messageMaxFileSize, files: 20 },
     fileFilter: function (_req, file, cb) {
         if (!messageMimeTypes.has(file.mimetype)) {
             return cb(new Error("FORMATO_MENSAGEM_NAO_PERMITIDO"));
@@ -203,7 +205,7 @@ export const uploadAnexosMensagem = function (req: Request, res: Response, next:
 
         if (error) {
             if (error instanceof multer.MulterError && error.code === "LIMIT_FILE_SIZE") {
-                return res.status(413).send("Cada arquivo deve ter no máximo 10 MB.");
+                return res.status(413).send("Cada arquivo deve ter no máximo 15 MB.");
             }
             if (error instanceof Error && error.message === "FORMATO_MENSAGEM_NAO_PERMITIDO") {
                 return res.status(400).send("Formato não permitido. Use imagens, vídeos, áudios ou arquivos TXT/CSV.");
@@ -216,9 +218,9 @@ export const uploadAnexosMensagem = function (req: Request, res: Response, next:
         }
 
         const totalSize = files.reduce((total, file) => total + file.size, 0);
-        if (totalSize > 15 * 1024 * 1024) {
+        if (totalSize > messageMaxTotalSize) {
             await removeFiles();
-            return res.status(413).send("O tamanho total dos arquivos não pode exceder 15 MB.");
+            return res.status(413).send("O tamanho total dos arquivos não pode exceder 45 MB.");
         }
 
         try {
